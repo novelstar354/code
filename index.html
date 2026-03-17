@@ -94,6 +94,7 @@ require(['vs/editor/editor.main'], function(){
 function renderFiles(){
  let el = document.getElementById("files");
  el.innerHTML = "";
+
  for(let f in files){
   let row = document.createElement("div");
 
@@ -102,11 +103,16 @@ function renderFiles(){
   name.style.cursor = "pointer";
   name.onclick = ()=>openFile(f);
 
+  let rename = document.createElement("span");
+  rename.textContent = " ✏️";
+  rename.onclick = ()=>renameFile(f);
+
   let del = document.createElement("span");
   del.textContent = " 🗑";
   del.onclick = ()=>deleteFile(f);
 
   row.appendChild(name);
+  row.appendChild(rename);
   row.appendChild(del);
   el.appendChild(row);
  }
@@ -307,7 +313,31 @@ function share(){
   alert("共有非対応");
  }
 }
+function renameFile(oldName){
+ let newName = prompt("新しいファイル名", oldName);
 
+ if(!newName || newName === oldName) return;
+
+ // 同名チェック
+ if(files[newName]){
+  alert("その名前はすでに存在します");
+  return;
+ }
+
+ // データ移動
+ files[newName] = files[oldName];
+ delete files[oldName];
+
+ // タブ更新
+ openTabs = openTabs.map(f=>f===oldName ? newName : f);
+
+ // アクティブ更新
+ if(active === oldName) active = newName;
+
+ renderFiles();
+ renderTabs();
+openFile(newName);
+}
 function loadFromURL(){
  if(location.hash.startsWith("#code=")){
   try{
