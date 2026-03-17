@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TScode HTML edition</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+<link rel="icon" href="https://media.istockphoto.com/id/1444653136/ja/%E3%83%99%E3%82%AF%E3%82%BF%E3%83%BC/3%E6%96%87%E5%AD%97%E3%81%AEt-ttt%E9%A0%AD%E5%AD%97%E8%AA%9E%E3%83%AD%E3%82%B4%E3%83%86%E3%83%B3%E3%83%97%E3%83%AC%E3%83%BC%E3%83%88%E3%82%92%E6%8C%81%E3%81%A43d%E3%83%AD%E3%82%B4%E3%82%A2%E3%83%AB%E3%83%95%E3%82%A1%E3%83%99%E3%83%83%E3%83%88%E8%A8%98%E5%8F%B7t%E3%82%92%E5%BD%A2%E6%88%90%E3%81%99%E3%82%8B%E7%B7%9A%E5%BD%A2%E7%AB%8B%E6%96%B9%E4%BD%93.jpg?s=612x612&w=0&k=20&c=-zEp9z-084WA2oesz3_vqehSul-Ky4NJFxCWZ0hzAw8=" sizes="16×16" type="image/png" />      
+<style>
+body{margin:0;display:flex;height:100vh;background:#1e1e1e;color:#ccc;font-family:sans-serif}
+#activity{width:50px;background:#181818}
+#sidebar{width:220px;background:#1f1f1f;padding:10px}
+#main{flex:1;display:flex;flex-direction:column}
+#tabs{display:flex;background:#252526}
+.tab{padding:8px;background:#2d2d2d;cursor:pointer;display:flex;align-items:center}
+.active{background:#1e1e1e;border-bottom:2px solid #007acc}
+#editor{flex:1}
+#toolbar{background:#2d2d2d;padding:5px}
+button{background:#007acc;border:none;color:white;padding:6px 10px;margin-right:5px;cursor:pointer;border-radius:3px}
+#bottom{
+ resize: vertical;
+ overflow: auto;
+ min-height:150px;
+}
+#console{width:30%;overflow:auto;font-size:12px;padding:5px;border-right:1px solid #333}
+#preview{flex:1;border:none;background:white}
+.log{color:#ccc}
+.error{color:#ff5555}
+</style>
+</head>
+<body>
+
+<div id="activity"></div>
+<div id="sidebar">
+<button onclick="newFile()">＋ New File</button>
+<button onclick="openLocal()">📂 Open File</button>
+<input type="file" id="fileInput" style="display:none" onchange="handleFile(event)">
+<div id="files"></div>
+</div>
+
+<div id="main">
+<div id="tabs"></div>
+<div id="editor"></div>
+
+<div id="toolbar">
+<button onclick="run()">▶ Run</button>
+<button onclick="save()">💾 Save</button>
+<button onclick="autoToggle()">⚡ Auto</button>
+<button onclick="publish()">🌐 Publish</button>
+<button onclick="shortenURL()">🔗 Short</button>
+<button onclick="makeQR()">📱 QR</button>
+<button onclick="share()">📤 Share</button>
+<select id="runMode" style="margin-left:10px;padding:5px;background:#222;color:white;border:none">
+<option value="tab">新しいタブ</option>
+<option value="preview">下で実行</option>
+</select>
+</div>
+
+<div id="bottom">
+<div style="display:flex;flex-direction:column;width:30%;border-right:1px solid #333">
+<div id="console" style="flex:1;overflow:auto;font-size:12px;padding:5px"></div>
+<input id="consoleInput" placeholder="> JSを入力してEnter" style="border:none;padding:5px;background:#222;color:#0f0;font-family:monospace" onkeydown="if(event.key==='Enter')sendConsole()">
+</div>
+<iframe id="preview"></iframe>
+</div>
+</div>
+
+<script>
+let editor;
+let files = {
+ "index.html":"<h1>Hello IDE</h1>",
+ "style.css":"body{font-family:sans-serif}",
+ "script.js":"console.log('Hello');"
+};
+let openTabs = ["index.html"];
+let active = "index.html";
+let auto = false;
+
+require.config({paths:{vs:'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs'}});
+require(['vs/editor/editor.main'], function(){
+ editor = monaco.editor.create(document.getElementById('editor'),{
+  value: files[active],
+  language:'html',
+  theme:'vs-dark',
+  automaticLayout:true
+ });
+
+ editor.onDidChangeModelContent(()=>{
+  if(active) files[active] = editor.getValue();
+  if(auto) run();
+ });
+});
+
+function renderFiles(){
+ let el = document.getElementById("files");
+ el.innerHTML = "";
+ for(let f in files){
+  let row = document.createElement("div");
+
+  let name = document.createElement("span");
+  name.textContent = f;
+  name.style.cursor = "pointer";
+  name.onclick = ()=>openFile(f);
+
+  let del = document.createElement("span");
+  del.textContent = " 🗑";
+  del.onclick = ()=>deleteFile(f);
+
+  row.appendChild(name);
+  row.appendChild(del);
+  el.appendChild(row);
+ }
+}
+
+function openFile(name){
+ active = name;
+ if(!openTabs.includes(name)) openTabs.push(name);
+
+ editor.setValue(files[name] || "");
+
+ let lang = "plaintext";
+ if(name.endsWith(".html")) lang = "html";
+ else if(name.endsWith(".js")) lang = "javascript";
+ else if(name.endsWith(".css")) lang = "css";
+ else if(name.endsWith(".json")) lang = "json";
+
+ monaco.editor.setModelLanguage(editor.getModel(), lang);
+
+ renderTabs();
+}
+
+function openLocal(){
+ document.getElementById("fileInput").click();
+}
+
+function handleFile(e){
+ let file = e.target.files[0];
+ if(!file) return;
+ let reader = new FileReader();
+ reader.onload = ev=>{
+  files[file.name] = ev.target.result;
+  openFile(file.name);
+  renderFiles();
+ };
+ reader.readAsText(file);
+}
+
+function renderTabs(){
+ let el = document.getElementById("tabs");
+ el.innerHTML = "";
+
+ openTabs.forEach(f=>{
+  let t = document.createElement("div");
+  t.className = "tab"+(f===active?" active":"");
+
+  let name = document.createElement("span");
+  name.textContent = f;
+  name.onclick = ()=>openFile(f);
+
+  let close = document.createElement("span");
+  close.textContent = " ×";
+  close.style.marginLeft = "8px";
+  close.onclick = (e)=>{
+    e.stopPropagation();
+    closeTab(f);
+  };
+
+  t.appendChild(name);
+  t.appendChild(close);
+  el.appendChild(t);
+ });
+}
+function closeTab(name){
+ openTabs = openTabs.filter(f=>f!==name);
+
+ if(active===name){
+  active = openTabs[openTabs.length-1] || null;
+  if(active) editor.setValue(files[active]);
+  else editor.setValue("");
+ }
+
+ renderTabs();
+}
+function deleteFile(name){
+ delete files[name];
+ openTabs = openTabs.filter(f=>f!==name);
+ if(active===name){active=null;editor.setValue("");}
+ renderFiles();
+ renderTabs();
+}
+
+function newFile(){
+ let name = prompt("ファイル名");
+ if(!name) return;
+ files[name]="";
+ openFile(name);
+ renderFiles();
+}
+
+// ✅ 完全修正版 run（構文エラー修正済み）
+function run(){
+ let current = active;
+ let html = "";
+
+ if(current && current.endsWith(".html")){
+  html = files[current] || "";
+ }else{
+  html = files["index.html"] || "";
+ }
+
+ let css = files["style.css"] || "";
+ let js = files["script.js"] || "";
+
+ let code = `
+<!DOCTYPE html>
+<html>
+<head><style>${css}</style></head>
+<body>
+${html}
+<script>
+const log = (...args) => parent.postMessage({type:'log',data:args.join(' ')}, '*');
+console.log = log;
+
+window.onerror = (msg)=>parent.postMessage({type:'error',data:msg}, '*');
+
+${js}
+<\/script>
+</body>
+</html>`;
+
+ let mode = document.getElementById("runMode").value;
+
+ if(mode === "preview"){
+  document.getElementById("preview").srcdoc = code;
+ }else{
+  let blob = new Blob([code], {type: "text/html"});
+  let url = URL.createObjectURL(blob);
+  window.open(url, "_blank");
+ }
+}
+
+function sendConsole(){
+ let input = document.getElementById("consoleInput");
+ let val = input.value;
+ try{
+  let result = eval(val);
+  log(result);
+ }catch(e){
+  log(e.message,true);
+ }
+ input.value="";
+}
+
+function log(msg,isErr){
+ let el = document.getElementById("console");
+ let div = document.createElement("div");
+ div.className = isErr?"error":"log";
+ div.textContent = msg;
+ el.appendChild(div);
+ el.scrollTop = el.scrollHeight;
+}
+
+function save(){
+ localStorage.setItem("ideFiles",JSON.stringify(files));
+}
+
+function load(){
+ let data = localStorage.getItem("ideFiles");
+ if(data) files = JSON.parse(data);
+}
+
+function autoToggle(){
+ auto = !auto;
+ alert("Auto Run: "+auto);
+}
+
+function generateURL(){
+ let data = encodeURIComponent(JSON.stringify(files));
+ return location.origin + location.pathname + "#code=" + data;
+}
+
+function publish(){
+ let url = generateURL();
+ navigator.clipboard.writeText(url);
+ alert("公開URLコピー！\n"+url);
+}
+
+function shortenURL(){
+ let url = generateURL();
+ let short = btoa(url);
+ navigator.clipboard.writeText(short);
+ alert("短縮URLコピー\n"+short);
+}
+
+function makeQR(){
+ let url = generateURL();
+ let qr = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" + encodeURIComponent(url);
+ let w = window.open();
+ w.document.write('<img src="'+qr+'">');
+}
+
+function share(){
+ let url = generateURL();
+ if(navigator.share){
+  navigator.share({title:"My Code",url:url});
+ }else{
+  alert("共有非対応");
+ }
+}
+
+function loadFromURL(){
+ if(location.hash.startsWith("#code=")){
+  try{
+   let decoded = JSON.parse(decodeURIComponent(location.hash.replace("#code=","")));
+   files = decoded;
+  }catch(e){console.error(e);} 
+ }
+}
+window.addEventListener("message",(e)=>{
+ if(e.data.type==="log") log(e.data.data);
+ if(e.data.type==="error") log(e.data.data,true);
+});
+setInterval(()=>save(),3000);
+load();
+active = Object.keys(files)[0];
+openTabs = [active];
+loadFromURL();
+renderFiles();
+renderTabs();
+
+</script>
+
+</body>
+</html>
